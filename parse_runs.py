@@ -704,6 +704,9 @@ def _fold_agent_transcript(tr: Path, agent: dict, model: dict, sid: str,
   cursors.set(str(tr), cur)
   if rescanned:
     _reset_agent_digest(agent)
+    # A Claude helper's brief is this transcript's first user record, so the
+    # replacement must supply it too. The journal result is independent.
+    agent["goal"] = ""
   session = _session(model, sid, "claude")
   for rec in records:
     ts = rec.get("timestamp")
@@ -811,6 +814,7 @@ def _parse_journal(journal_path: Path, sid: str, run_id: str, kind: str,
   run = None
   if rescanned or fresh_start:
     run = _run(model, sid, run_id, kind, "")
+    _forget_journal_results(model, run, journal_path.parent)
     run["journal_started"] = 0
     run["journal_resulted"] = 0
     run["journal_counted_from_start"] = True
@@ -832,6 +836,26 @@ def _parse_journal(journal_path: Path, sid: str, run_id: str, kind: str,
     run["journal_caught_up"] = int(cur.get("offset", 0)) >= journal_path.stat().st_size
   except OSError:
     run["journal_caught_up"] = False
+
+
+def _forget_journal_results(model: dict, run: dict, agent_dir: Path) -> None:
+  """Drops what an earlier journal revision said before the journal is folded
+  again from byte 0. The journal is a Claude helper's only `result` source, and
+  a helper it alone introduced leaves the run with it. A helper with its own
+  trace files or a retained transcript digest stays; only its result resets."""
+  kept = []
+  for akey in run["agent_keys"]:
+    agent = model["agents"].get(akey)
+    if agent is None:
+      continue
+    agent["result"] = None
+    stem = f"agent-{agent['agent_id']}"
+    if ((agent_dir / f"{stem}.jsonl").exists() or (agent_dir / f"{stem}.meta.json").exists()
+        or agent.get("goal") or agent.get("last_ts") or agent.get("has_activity")):
+      kept.append(akey)
+    else:
+      model["agents"].pop(akey)
+  run["agent_keys"] = kept
 
 
 def _parse_task_board(board_dir: Path, sid: str, model: dict) -> None:
