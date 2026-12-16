@@ -272,14 +272,12 @@ class CursorStore:
 
 
 def _first_record_fp(path: Path, cap: int = 4096) -> Optional[str]:
-  """Fingerprint of a file's first COMPLETE record — bytes up to the first
-  newline, hashed. Used to detect a replacement the inode + size checks miss.
+  """Fingerprint the first record, bounded to its first cap bytes.
 
-  Returns None until the first record is fully written (no newline in the first
-  `cap` bytes yet), so a file still writing its opening line never looks
-  'replaced'. Once the first record is terminated it is immutable (these files
-  are append-only), so the fingerprint is stable for the file's whole life and
-  changes only when the file is genuinely replaced.
+  A shorter unfinished line has no stable fingerprint yet. Once the full
+  prefix is present it is stable even if the newline is outside the window.
+  This catches replacements with a changed prefix without rereading a large
+  record on every refresh.
   """
   try:
     with open(path, "rb") as fh:
@@ -287,9 +285,10 @@ def _first_record_fp(path: Path, cap: int = 4096) -> Optional[str]:
   except OSError:
     return None
   nl = head.find(b"\n")
-  if nl < 0:
+  if nl < 0 and len(head) < cap:
     return None
-  return hashlib.sha256(head[:nl]).hexdigest()[:16]
+  prefix = head if nl < 0 else head[:nl]
+  return hashlib.sha256(prefix).hexdigest()[:16]
 
 
 def read_delta(path: Path, cursor: dict, budget: Budget) -> tuple[bool, list[dict], dict]:
@@ -387,7 +386,10 @@ def read_whole_if_changed(path: Path, cursor: dict) -> tuple[bool, Optional[dict
   if cursor.get("mtime") == sig["mtime"] and cursor.get("size") == sig["size"]:
     return False, None, cursor
   obj = load_json(path, None)
-  return (obj is not None), obj, sig
+  if obj is None:
+    # A failed read is not a processed revision. Retry even if stat is unchanged.
+    return False, None, cursor
+  return True, obj, sig
 
 
 # --- workflow-meta extraction ----------------------------------------------
@@ -702,6 +704,9 @@ def _fold_agent_transcript(tr: Path, agent: dict, model: dict, sid: str,
   cursors.set(str(tr), cur)
   if rescanned:
     _reset_agent_digest(agent)
+    # A Claude helper's brief is this transcript's first user record, so the
+    # replacement must supply it too. The journal result is independent.
+    agent["goal"] = ""
   session = _session(model, sid, "claude")
   for rec in records:
     ts = rec.get("timestamp")
@@ -809,6 +814,7 @@ def _parse_journal(journal_path: Path, sid: str, run_id: str, kind: str,
   run = None
   if rescanned or fresh_start:
     run = _run(model, sid, run_id, kind, "")
+    _forget_journal_results(model, run, journal_path.parent)
     run["journal_started"] = 0
     run["journal_resulted"] = 0
     run["journal_counted_from_start"] = True
@@ -830,6 +836,26 @@ def _parse_journal(journal_path: Path, sid: str, run_id: str, kind: str,
     run["journal_caught_up"] = int(cur.get("offset", 0)) >= journal_path.stat().st_size
   except OSError:
     run["journal_caught_up"] = False
+
+
+def _forget_journal_results(model: dict, run: dict, agent_dir: Path) -> None:
+  """Drops what an earlier journal revision said before the journal is folded
+  again from byte 0. The journal is a Claude helper's only `result` source, and
+  a helper it alone introduced leaves the run with it. A helper with its own
+  trace files or a retained transcript digest stays; only its result resets."""
+  kept = []
+  for akey in run["agent_keys"]:
+    agent = model["agents"].get(akey)
+    if agent is None:
+      continue
+    agent["result"] = None
+    stem = f"agent-{agent['agent_id']}"
+    if ((agent_dir / f"{stem}.jsonl").exists() or (agent_dir / f"{stem}.meta.json").exists()
+        or agent.get("goal") or agent.get("last_ts") or agent.get("has_activity")):
+      kept.append(akey)
+    else:
+      model["agents"].pop(akey)
+  run["agent_keys"] = kept
 
 
 def _parse_task_board(board_dir: Path, sid: str, model: dict) -> None:
