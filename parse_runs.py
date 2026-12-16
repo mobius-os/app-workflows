@@ -272,14 +272,12 @@ class CursorStore:
 
 
 def _first_record_fp(path: Path, cap: int = 4096) -> Optional[str]:
-  """Fingerprint of a file's first COMPLETE record — bytes up to the first
-  newline, hashed. Used to detect a replacement the inode + size checks miss.
+  """Fingerprint the first record, bounded to its first cap bytes.
 
-  Returns None until the first record is fully written (no newline in the first
-  `cap` bytes yet), so a file still writing its opening line never looks
-  'replaced'. Once the first record is terminated it is immutable (these files
-  are append-only), so the fingerprint is stable for the file's whole life and
-  changes only when the file is genuinely replaced.
+  A shorter unfinished line has no stable fingerprint yet. Once the full
+  prefix is present it is stable even if the newline is outside the window.
+  This catches replacements with a changed prefix without rereading a large
+  record on every refresh.
   """
   try:
     with open(path, "rb") as fh:
@@ -287,9 +285,10 @@ def _first_record_fp(path: Path, cap: int = 4096) -> Optional[str]:
   except OSError:
     return None
   nl = head.find(b"\n")
-  if nl < 0:
+  if nl < 0 and len(head) < cap:
     return None
-  return hashlib.sha256(head[:nl]).hexdigest()[:16]
+  prefix = head if nl < 0 else head[:nl]
+  return hashlib.sha256(prefix).hexdigest()[:16]
 
 
 def read_delta(path: Path, cursor: dict, budget: Budget) -> tuple[bool, list[dict], dict]:
@@ -387,7 +386,10 @@ def read_whole_if_changed(path: Path, cursor: dict) -> tuple[bool, Optional[dict
   if cursor.get("mtime") == sig["mtime"] and cursor.get("size") == sig["size"]:
     return False, None, cursor
   obj = load_json(path, None)
-  return (obj is not None), obj, sig
+  if obj is None:
+    # A failed read is not a processed revision. Retry even if stat is unchanged.
+    return False, None, cursor
+  return True, obj, sig
 
 
 # --- workflow-meta extraction ----------------------------------------------
