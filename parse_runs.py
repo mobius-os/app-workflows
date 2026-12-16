@@ -3061,6 +3061,12 @@ def _title_from_request(request: str, area: str, changed: bool) -> str:
   return f"{area} {'update' if changed else 'investigation'}"
 
 
+def _journal_time(row: dict) -> float:
+  """Order by instant, keeping the original timestamp for publication."""
+  epoch = _iso_to_epoch(row.get("ts"))
+  return epoch if epoch is not None else float("-inf")
+
+
 def _chat_status(turns: list[dict]) -> tuple[str, str]:
   if not turns:
     return "done", "done"
@@ -3736,7 +3742,7 @@ def build_documents(model: dict, attribution: Attribution, now: float,
       }]
     stored_title = str(attribution.chats.get(chat_id, {}).get("title") or "Untitled chat")
     turns = [_build_v3_turn(raw, merged, stored_title) for raw in raw_turns]
-    turns.sort(key=lambda turn: turn.get("ts") or "")
+    turns.sort(key=_journal_time)
     if not turns:
       continue
 
@@ -3749,7 +3755,7 @@ def build_documents(model: dict, attribution: Attribution, now: float,
     title = (stored_title if not _title_is_raw(stored_title)
              else _title_from_request(first_request, last_turn["area"], changed))
     status, result = _chat_status(turns)
-    ts = max((turn["ts"] for turn in turns if turn.get("ts")), default=None)
+    ts = last_turn["ts"]
     doc = {
       "schema": SCHEMA_VERSION, "chat_id": chat_id, "provider": provider,
       "title": clip_line(title, 120), "outcome": summary_turn["outcome"],
@@ -3791,7 +3797,7 @@ def _retain_recent_chats(chats: dict[str, dict], helpers: dict[str, dict]
                          ) -> tuple[dict[str, dict], dict[str, dict], int]:
   """Keep the newest bounded journal core beneath its reserved byte budget."""
   ordered = sorted(chats.items(), key=lambda item: (
-    _iso_to_epoch(item[1].get("ts")) or float("-inf"), item[0]), reverse=True)
+    _journal_time(item[1]), item[0]), reverse=True)
   kept: dict[str, dict] = {}
   total = 0
   for chat_id, doc in ordered[:MAX_JOURNAL_CHATS]:
@@ -3859,7 +3865,7 @@ def _build_index(chats: dict[str, dict], helpers_out: dict[str, dict], now: floa
       "ts": doc.get("ts"),
     }
     entries.append(row)
-  entries.sort(key=lambda row: row.get("ts") or "", reverse=True)
+  entries.sort(key=_journal_time, reverse=True)
   return {"schema": SCHEMA_VERSION, "updated_at": _epoch_to_iso(now),
           "entries": entries,
           "history": {"chats_omitted": max(0, int(chats_omitted))}}
@@ -3962,22 +3968,6 @@ def flush_documents(index: dict, chats: dict[str, dict],
   over the self-cap. Returns the ordered list of storage paths actually written
   so the caller can log/return exactly what happened."""
   helper_ids = enforce_app_cap(index, chats, helpers, cap_bytes)
-  # Chat summaries remain under the cap, but a branch must not advertise a
-  # prompt document that was evicted. Preserve the history and disable only the
-  # disclosure affordance for omitted helper documents. Re-evaluate because
-  # the literal `false` is one byte larger than `true`; the cap applies to the
-  # exact shape that will be published.
-  while True:
-    retained = set(helper_ids)
-    for chat in chats.values():
-      for turn in chat.get("turns", []):
-        for sub in turn.get("subs", []):
-          if sub.get("agent_id") not in retained:
-            sub["prompt_available"] = False
-    revised = enforce_app_cap(index, chats, helpers, cap_bytes)
-    if revised == helper_ids:
-      break
-    helper_ids = revised
   written: list[str] = []
 
   def _put(path: str, doc: dict) -> None:
@@ -4013,27 +4003,41 @@ def flush_documents(index: dict, chats: dict[str, dict],
 def enforce_app_cap(index: dict, chats: dict[str, dict],
                     helpers: dict[str, dict],
                     cap_bytes: Optional[int] = None) -> list[str]:
-  """Returns the helper ids to keep under `APP_ARTIFACT_CAP_BYTES`.
+  """Mark available prompts and return the helper ids that fit the cap.
 
   Roster (index) + chat summaries are never evicted — only helper prompt documents,
   oldest-chat-first (LRU by the chat's last activity), so the app keeps its
   navigable shape and only loses the deepest, oldest detail."""
   limit = APP_ARTIFACT_CAP_BYTES if cap_bytes is None else max(0, cap_bytes)
-  activity: dict[str, str] = {r["chat_id"]: r.get("ts") or ""
-                              for r in index["entries"]}
-  keys = sorted(helpers.keys(),
-                key=lambda key: activity.get(helpers[key].get("chat_id"), ""),
-                reverse=True)
-  base = len(json.dumps(index).encode()) + sum(
-    len(json.dumps(d).encode()) for d in chats.values())
+  activity = {row["chat_id"]: _journal_time(row) for row in index["entries"]}
+  keys = sorted(helpers, key=lambda key: activity.get(
+    helpers[key].get("chat_id"), float("-inf")), reverse=True)
+
+  # Price the exact UTF-8 payload sent by HttpSink. Start with every link
+  # disabled: enabling one changes JSON false to true, saving one byte.
+  references: dict[str, list[dict]] = {}
+  for chat in chats.values():
+    agents = list((chat.get("timeline") or {}).get("agents") or [])
+    for turn in chat.get("turns", []):
+      agents.extend(turn.get("subs", []))
+    for agent in agents:
+      agent["prompt_available"] = False
+      references.setdefault(agent.get("agent_id"), []).append(agent)
+
+  def size(doc: dict) -> int:
+    return len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
+
+  total = size(index) + sum(size(doc) for doc in chats.values())
   kept: list[str] = []
-  total = base
   for key in keys:
-    size = len(json.dumps(helpers[key], ensure_ascii=False).encode("utf-8"))
-    if total + size > limit:
+    links = references.get(key, [])
+    cost = size(helpers[key]) - len(links)
+    if total + cost > limit:
       continue
+    for link in links:
+      link["prompt_available"] = True
     kept.append(key)
-    total += size
+    total += cost
   return kept
 
 
