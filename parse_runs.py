@@ -2899,8 +2899,11 @@ def _found_cause(original: str) -> bool:
 
 def _coerce_iso(value) -> Optional[str]:
   if isinstance(value, (int, float)):
-    epoch = float(value) / 1000 if value > 10_000_000_000 else float(value)
-    return _epoch_to_iso(epoch)
+    # Keep milliseconds: they order turns and chats within the same second.
+    millis = round(float(value) if value > 10_000_000_000 else float(value) * 1000)
+    seconds, fraction = divmod(millis, 1000)
+    iso = _epoch_to_iso(seconds)
+    return iso.replace("+00:00", f".{fraction:03d}+00:00") if fraction else iso
   if isinstance(value, str) and value.strip():
     return value.strip()
   return None
