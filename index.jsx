@@ -158,20 +158,25 @@ export default function App({ appId, token }) {
     try { if (chatNavRef.current && chatNavRef.current.close) chatNavRef.current.close() } catch (_) { /* noop */ }
   }, [])
 
-  const openShellChat = useCallback((chatId) => {
+  // `preview` shows the chat read-only beside Workflows, whose Open chat leads
+  // to the full chat; a shell without the preview opens the full chat. Steering
+  // or stopping work needs the full chat, so that path asks for it directly.
+  const postOpenChat = useCallback((chatId, preview) => {
     if (!chatId) return
     try {
       if (window.parent && window.parent !== window) {
-        // Target the shell's own origin rather than '*'. The app iframe is
-        // same-origin with the shell, so this is its real origin; the shell
-        // still re-validates the sender before acting.
+        // The app document has an opaque origin and cannot name the shell's,
+        // so this one hop to the direct parent uses '*'; the shell accepts it
+        // only from this frame.
         window.parent.postMessage(
-          { type: 'moebius:open-chat', chatId: String(chatId) },
-          window.location.origin,
+          { type: 'moebius:open-chat', chatId: String(chatId), ...(preview ? { preview: true } : {}) },
+          '*',
         )
       }
     } catch (_) { /* noop */ }
   }, [])
+  const previewShellChat = useCallback((chatId) => postOpenChat(chatId, true), [postOpenChat])
+  const openShellChat = useCallback((chatId) => postOpenChat(chatId, false), [postOpenChat])
 
   const updatedLabel = (idx && idx.updated_at)
     ? `Updated ${relativeTime(idx.updated_at)}`
@@ -186,6 +191,7 @@ export default function App({ appId, token }) {
         chatMeta={chat.meta}
         viewStates={chatViewStates.current}
         onBack={closeChat}
+        onPreviewChat={previewShellChat}
         onOpenChat={openShellChat}
       />
     )
