@@ -246,7 +246,7 @@ class CursorStore:
     if cur:
       self.files[key] = cur
     else:
-      # An absent file (e.g. a run without a journal) yields an empty cursor;
+      # A workflow record that has never been readable yields an empty cursor;
       # `get` already defaults to {}, so storing it would only grow the state.
       self.files.pop(key, None)
 
@@ -279,11 +279,8 @@ def _first_record_fp(path: Path, cap: int = 4096) -> Optional[str]:
   This catches replacements with a changed prefix without rereading a large
   record on every refresh.
   """
-  try:
-    with open(path, "rb") as fh:
-      head = fh.read(cap)
-  except OSError:
-    return None
+  with open(path, "rb") as fh:
+    head = fh.read(cap)
   nl = head.find(b"\n")
   if nl < 0 and len(head) < cap:
     return None
@@ -300,22 +297,25 @@ def read_delta(path: Path, cursor: dict, budget: Budget) -> tuple[bool, list[dic
   A partial tail line (no trailing newline, or budget cut the read mid-line)
   leaves `new_cursor.offset` at that line's start so it is re-read intact.
 
+  Raises OSError when the file is absent or any read of it fails. That is not a
+  replay: the caller keeps its derived state and stored cursor, so the next
+  refresh detects and reads the same revision again.
+
   Two robustness invariants: (1) a single record larger than `MAX_RECORD_BYTES`
   is flagged and skipped (or stepped over when it also exceeds the read window)
   so it can never wedge the cursor; (2) the byte budget is charged only for the
   bytes actually CONSUMED (advanced past), never the partial tail that gets
   re-read next run — charging the tail would double-count and shrink the budget.
   """
-  try:
-    st = path.stat()
-  except OSError:
-    return False, [], cursor
+  st = path.stat()
   ino, size = st.st_ino, st.st_size
   prev_off = int(cursor.get("offset", 0))
   prev_ino = cursor.get("ino")
   prev_fp = cursor.get("first_fp")
   fp = _first_record_fp(path)
-  replaced = prev_fp is not None and fp is not None and prev_fp != fp
+  # A cursor saved without a fingerprint cannot prove a same-inode, same-size
+  # replacement; it adopts the current prefix and detects later ones.
+  replaced = prev_fp is not None and prev_fp != fp
   rescanned = prev_ino is not None and (prev_ino != ino or size < prev_off or replaced)
   start = 0 if (rescanned or prev_ino is None) else prev_off
 
@@ -327,12 +327,9 @@ def read_delta(path: Path, cursor: dict, budget: Budget) -> tuple[bool, list[dic
   to_read = min(size - start, budget.remaining_bytes)
   if to_read <= 0:
     return rescanned, [], _cursor(start, cursor.get("last_uuid"))
-  try:
-    with open(path, "rb") as fh:
-      fh.seek(start)
-      chunk = fh.read(to_read)
-  except OSError:
-    return rescanned, [], cursor
+  with open(path, "rb") as fh:
+    fh.seek(start)
+    chunk = fh.read(to_read)
   # Keep only through the last newline: everything after it is a partial record
   # still being appended (or cut off by the byte budget).
   nl = chunk.rfind(b"\n")
@@ -700,7 +697,10 @@ def _fold_agent_transcript(tr: Path, agent: dict, model: dict, sid: str,
   is the goal, tool_use blocks become steps, the last assistant text is the
   final_report, usage accumulates into tokens. A rescanned (replaced) file
   resets the digest first so nothing double-counts."""
-  rescanned, records, cur = read_delta(tr, cursors.get(str(tr)), budget)
+  try:
+    rescanned, records, cur = read_delta(tr, cursors.get(str(tr)), budget)
+  except OSError:
+    return
   cursors.set(str(tr), cur)
   if rescanned:
     _reset_agent_digest(agent)
@@ -803,14 +803,18 @@ def _parse_journal(journal_path: Path, sid: str, run_id: str, kind: str,
   be a false alarm: `journal_counted_from_start` proves counting began at
   byte 0 (a cursor that pre-dates the counters leaves it unset — such runs
   simply never get a note), and `journal_caught_up` proves the last pass
-  reached EOF (a budget-cut or mid-append read suppresses the note until a
-  later refresh finishes the file)."""
+  reached EOF (a failed, budget-cut or mid-append read suppresses the note
+  until a later refresh finishes the file)."""
   cursor = cursors.get(str(journal_path))
   fresh_start = cursor.get("ino") is None
-  rescanned, records, cur = read_delta(journal_path, cursor, budget)
+  try:
+    rescanned, records, cur = read_delta(journal_path, cursor, budget)
+  except OSError:
+    run = model["runs"].get(f"{sid}::{run_id}")
+    if run is not None:
+      run["journal_caught_up"] = False
+    return
   cursors.set(str(journal_path), cur)
-  if cur.get("ino") is None:
-    return  # journal absent: nothing to count, nothing to reset
   run = None
   if rescanned or fresh_start:
     run = _run(model, sid, run_id, kind, "")
@@ -920,7 +924,10 @@ def parse_codex(codex_home: Path, model: dict, cursors: CursorStore, budget: Bud
 
 def _parse_codex_rollout(rollout: Path, model: dict, cursors: CursorStore,
                          budget: Budget) -> None:
-  rescanned, records, cur = read_delta(rollout, cursors.get(str(rollout)), budget)
+  try:
+    rescanned, records, cur = read_delta(rollout, cursors.get(str(rollout)), budget)
+  except OSError:
+    return
   cursors.set(str(rollout), cur)
   # The session id is only known once we've seen session_meta; buffer collab
   # signals until then. Codex writes session_meta as the first record, so on a
@@ -3042,15 +3049,15 @@ def _trace_turn(run: dict, agents: list[dict]) -> dict:
       and run.get("journal_caught_up")):
     # Launched-versus-reported from the run journal only: it records every
     # helper the runtime launched and every result it consumed, independently
-    # of transcript survival or display retention. The two integrity guards
-    # (counted from byte 0, read through EOF) make a claimed gap trustworthy;
-    # without them — a cursor that pre-dates the counters, or a partial read —
-    # we say nothing rather than risk calling complete work partial.
-    journal_started = int(run.get("journal_started") or 0)
-    launched = max(journal_started, len(agents))
-    reported = min(int(run.get("journal_resulted") or 0), launched)
-    silent = max(0, launched - reported) if journal_started else 0
-    if silent and not any(a.get("state") == "running" for a in agents):
+    # of transcript survival or display retention. `agents` can also hold a
+    # helper retained from a replaced journal, so it never sets the total.
+    # The two integrity guards (counted from byte 0, read through EOF) make a
+    # claimed gap trustworthy; without them — a cursor that pre-dates the
+    # counters, or a partial read — we say nothing rather than risk calling
+    # complete work partial.
+    launched = int(run.get("journal_started") or 0)
+    silent = launched - int(run.get("journal_resulted") or 0)
+    if silent > 0 and not any(a.get("state") == "running" for a in agents):
       turn["_silent_helpers"] = silent
       turn["_launched_helpers"] = launched
   return turn
