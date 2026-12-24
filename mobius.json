@@ -31,5 +31,31 @@
     "user_configurable": true,
     "job": "refresh.sh"
   },
-  "permissions": {}
+  "permissions": {},
+  "store": {
+    "category": "developer",
+    "tagline": "See what every background agent did.",
+    "description": "A timeline of your chats' background work: see which helpers each turn started, and whether they finished, are still running, failed or were stopped.",
+    "keywords": [
+      "workflows",
+      "subagents",
+      "helpers",
+      "timeline",
+      "git graph",
+      "observability",
+      "background agents",
+      "chat history",
+      "turns",
+      "digest",
+      "lifecycle",
+      "scheduled"
+    ],
+    "screenshots": [
+      {
+        "src": "static/store/workflows-screen.webp",
+        "alt": "Standalone Workflows app screen",
+        "label": "See completed, running, and waiting agent work in one clear timeline."
+      }
+    ]
+  }
 }
