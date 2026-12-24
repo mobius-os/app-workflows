@@ -119,22 +119,22 @@ export const CSS = `
 .wf-spacer { flex: 1 1 auto; }
 
 /* mobius-ui:Button — app-owned; a future-library candidate (no sync owed). */
+/* Möbius's question-block Submit size for every text button, at natural width; a coarse pointer gets a 44px band. */
 .wf-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 44px; padding: 9px 15px; border-radius: 10px;
-  border: 0; background: var(--surface-2, var(--surface)); color: var(--text);
-  font-family: var(--font); font-size: 14px; font-weight: 600; cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: fit-content; min-height: var(--card-action-height, 36px); padding: 0 var(--card-action-pad, 16px);
+  border: 1px solid var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
+  border-radius: var(--card-action-radius, 9px); background: var(--btn-fill, var(--surface-2)); color: var(--text);
+  font: 600 var(--card-action-font, 14px)/1.2 var(--font); white-space: nowrap; cursor: pointer;
   transition: background .14s ease, transform .1s ease;
 }
+@media (any-pointer: coarse) { .wf-btn::after { content: ''; position: absolute; inset: -5px 0; } }
 .wf-btn:active { transform: scale(0.97); }
 .wf-btn:disabled { opacity: 0.5; cursor: default; }
-.wf-btn-primary {
-  background: var(--btn-fill, var(--surface-2)); color: var(--text); font-weight: 700;
-  box-shadow: inset 0 0 0 1px var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
-}
-.wf-btn-secondary { background: transparent; font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); }
-/* Icon-only header action: no box at rest, a wash on hover. */
-.wf-btn-icon { width: 44px; padding: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); }
+.wf-btn-secondary { background: transparent; border-color: var(--border); }
+/* Icon-only header action: a 36px box (washed on hover only) with a 44px hit area. */
+.wf-btn-icon { width: 36px; min-height: 36px; height: 36px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.wf-btn.wf-btn-icon::after { content: ''; position: absolute; inset: -4px; }
 .wf-btn-icon svg { width: 18px; height: 18px; }
 .wf-btn-icon.is-spinning svg { animation: wf-spin 0.9s linear infinite; }
 /* /mobius-ui:Button */
@@ -217,12 +217,14 @@ export const CSS = `
 
 /* ===== Layered workflow timeline ========================================== */
 
+/* A quiet text button: the question-block size with no fill or edge. */
 .wf-openchat {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
-  appearance: none; font: inherit; font-weight: 600; font-size: 12.5px;
-  min-height: 44px; padding: 7px 10px; border-radius: 9px; cursor: pointer;
-  border: 0; background: transparent; color: var(--wf-link);
+  position: relative; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+  appearance: none; font: 600 var(--card-action-font, 14px)/1.2 var(--font); white-space: nowrap;
+  min-height: var(--card-action-height, 36px); padding: 0 12px; border-radius: var(--card-action-radius, 9px); cursor: pointer;
+  border: 1px solid transparent; background: transparent; color: var(--wf-link);
 }
+@media (any-pointer: coarse) { .wf-openchat::after { content: ''; position: absolute; inset: -5px 0; } }
 .wf-openchat:active { transform: scale(0.97); }
 
 .wf-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -301,12 +303,14 @@ export const CSS = `
 .wf-time-facts > .is-running i { background: var(--wf-run); }
 .wf-time-facts > .is-failed i { background: var(--danger, #c0392b); }
 .wf-time-facts > .is-stopped i { background: var(--wf-attn); }
+/* Show all / fewer: an outlined secondary at the question-block size. */
 .wf-cohort-toggle {
-  min-height: 28px; margin-left: auto; padding: 4px 8px;
-  appearance: none; border: 0; border-radius: 8px;
-  background: var(--wf-s2); color: var(--wf-link);
-  font: inherit; font-size: 12px; font-weight: 750; cursor: pointer;
+  position: relative; min-height: var(--card-action-height, 36px); margin-left: auto; padding: 0 var(--card-action-pad, 16px);
+  appearance: none; border: 1px solid var(--border); border-radius: var(--card-action-radius, 9px);
+  background: transparent; color: var(--wf-link); white-space: nowrap;
+  font: 600 var(--card-action-font, 14px)/1.2 var(--font); cursor: pointer;
 }
+@media (any-pointer: coarse) { .wf-cohort-toggle::after { content: ''; position: absolute; inset: -5px 0; } }
 .wf-time-retention { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .wf-time-scroll {
   width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain;
@@ -512,11 +516,12 @@ export const CSS = `
 .wf-inspector-head > div { min-width: 0; flex: 1 1 auto; }
 .wf-inspector-head h2 { margin: 3px 0 0; font-size: 16px; line-height: 1.2; text-wrap: balance; }
 .wf-inspector-close {
-  flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center;
+  position: relative; flex: 0 0 auto; width: 36px; height: 36px; display: grid; place-items: center;
   appearance: none; border: 0; border-radius: 9px; background: transparent;
   color: var(--muted); font: inherit; font-size: 22px; cursor: pointer;
 }
 .wf-inspector-close svg { display: block; }
+.wf-inspector-close::after { content: ''; position: absolute; inset: -4px; } /* 44px hit area */
 .wf-inspector-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
@@ -533,7 +538,7 @@ export const CSS = `
 .wf-inspector-action {
   padding: 12px; border-radius: 12px; background: var(--wf-attn-soft);
 }
-.wf-inspector-action .wf-btn { width: 100%; margin-top: 11px; }
+.wf-inspector-action .wf-btn { margin-top: 11px; }
 
 @media (max-width: 600px) {
   .wf-flow { padding: 12px 12px 38px; }
@@ -619,8 +624,8 @@ export const CSS = `
   .wf-btn-secondary:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
   .wf-btn-icon:hover:not(:disabled) { color: var(--text); }
   .wf-entry:hover { background: var(--wf-s2); }
-  .wf-openchat:hover { background: var(--wf-s2); }
-  .wf-cohort-toggle:hover { background: var(--wf-s3); }
+  .wf-openchat:hover { background: var(--hover-wash, var(--wf-s2)); }
+  .wf-cohort-toggle:hover { background: var(--hover-wash, var(--wf-s2)); }
   .wf-time-launch:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--surface) 82%, transparent); }
   .wf-time-launch.is-selected:hover { background: var(--sel-fill, var(--surface-2)); }
   .wf-cohort-launch:hover { background: var(--surface); transform: translateY(-1px); }
