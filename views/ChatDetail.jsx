@@ -131,7 +131,7 @@ export function ChatDetail({ storage, chatId, chatMeta, viewStates, onBack, onOp
 
   return (
     <div className="wf-root">
-      <header className="wf-header">
+      <header className="wf-header is-detail">
         <button type="button" className="wf-back-text" onClick={onBack}>
           <ArrowLeft width="1em" height="1em" aria-hidden="true" />
           Activity

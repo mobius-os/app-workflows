@@ -45,8 +45,7 @@ export const CSS = `
   --wf-s3: color-mix(in srgb, var(--text) 8%, var(--surface));
   --wf-line2: color-mix(in srgb, var(--text) 16%, var(--border));
   --wf-faint: var(--muted);
-  --wf-link: color-mix(in srgb, var(--accent) 35%, var(--text));
-  --wf-accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --wf-link: var(--text);
   --wf-done: var(--green, #3f9a5a);
   --wf-done-soft: color-mix(in srgb, var(--green, #3f9a5a) 15%, transparent);
   --wf-attn: var(--working, #d39a1a);
@@ -65,11 +64,12 @@ export const CSS = `
   -webkit-tap-highlight-color: transparent;
 }
 .wf-scroll {
-  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
   padding: 0 0 calc(30px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column;
   word-break: break-word; overflow-wrap: anywhere;
 }
+.wf-scroll::-webkit-scrollbar { display: none; }
 .wf-scroll > * { flex-shrink: 0; }
 .wf-content { width: 100%; max-width: 720px; margin-inline: auto; padding-bottom: 18px; }
 /* /mobius-ui:AppShell */
@@ -83,25 +83,27 @@ export const CSS = `
   background: var(--bg);
 }
 .wf-header-inner {
-  width: 100%; max-width: 760px; margin-inline: auto; display: flex; align-items: center; gap: 11px;
-  padding: max(11px, env(safe-area-inset-top)) 16px 11px; border-bottom: 1px solid var(--border);
+  position: relative; width: 100%; max-width: 760px; margin-inline: auto; display: flex; align-items: center; gap: 11px;
+  padding: max(11px, env(safe-area-inset-top)) 16px 11px;
 }
+/* Hairline divider inset to the content column's 16px edge, not edge to edge. */
+.wf-header-inner::after {
+  content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; border-bottom: 1px solid var(--border);
+}
+/* The timeline header has no inner wrapper, so it carries the column's side padding
+   itself; its height stays 52px, which the inspector's top offset assumes. */
+.wf-header.is-detail { padding-inline: 16px; }
 .wf-brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1 1 auto; }
 .wf-mark {
   flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: 800; letter-spacing: -0.03em; color: #2b1b00;
-  background: linear-gradient(150deg, #f3d488, #b5811f);
-  box-shadow: inset 0 1px 1px rgba(255,255,255,.5), 0 1px 2px rgba(120,80,0,.3);
+  font-size: 15px; font-weight: 800; letter-spacing: -0.03em; color: var(--text);
+  background: var(--surface-2, var(--surface));
 }
 .wf-brand-icon { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; object-fit: cover; }
 .wf-heading { min-width: 0; }
 .wf-title {
   margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.wf-subtitle {
-  display: block; margin-top: 1px; font-size: 11.5px; color: var(--muted); letter-spacing: 0.01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .wf-header-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
@@ -114,23 +116,25 @@ export const CSS = `
   appearance: none; border: 0; background: none; color: var(--wf-link);
   font: inherit; font-size: 15px; cursor: pointer; border-radius: 8px;
 }
-.wf-back-text:hover { color: var(--text); text-decoration: underline; }
 .wf-spacer { flex: 1 1 auto; }
 
 /* mobius-ui:Button — app-owned; a future-library candidate (no sync owed). */
 .wf-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 9px 15px; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border: 0; background: var(--surface-2, var(--surface)); color: var(--text);
   font-family: var(--font); font-size: 14px; font-weight: 600; cursor: pointer;
-  transition: background .14s ease, border-color .14s ease, transform .1s ease;
+  transition: background .14s ease, transform .1s ease;
 }
 .wf-btn:active { transform: scale(0.97); }
 .wf-btn:disabled { opacity: 0.5; cursor: default; }
-.wf-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.wf-btn-secondary { background: var(--surface-2, var(--surface)); }
-.wf-btn-secondary:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.wf-btn-icon { width: 44px; padding: 0; border-radius: 8px; }
+.wf-btn-primary {
+  background: var(--btn-fill, var(--surface-2)); color: var(--text); font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
+}
+.wf-btn-secondary { background: transparent; font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); }
+/* Icon-only header action: no box at rest, a wash on hover. */
+.wf-btn-icon { width: 44px; padding: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); }
 .wf-btn-icon svg { width: 18px; height: 18px; }
 .wf-btn-icon.is-spinning svg { animation: wf-spin 0.9s linear infinite; }
 /* /mobius-ui:Button */
@@ -160,8 +164,8 @@ export const CSS = `
   content-visibility: auto; contain-intrinsic-size: auto 82px;
 }
 .wf-entry:active { transform: scale(0.992); }
-.wf-entry:hover { background: var(--wf-s2); }
-.wf-entry.is-reco { background: var(--wf-accent-soft); }
+/* Recovered rows keep a quiet neutral fill; the "recovered" pill names it. */
+.wf-entry.is-reco { background: var(--surface); }
 .wf-entry-node {
   position: relative; z-index: 1; width: 38px; height: 38px; border-radius: 50%;
   display: grid; place-items: center; font-size: 16px; font-weight: 850;
@@ -192,12 +196,12 @@ export const CSS = `
   -webkit-box-orient: vertical; -webkit-line-clamp: 1;
 }
 .wf-entry-meta {
-  margin-top: 5px; font-size: 11px; color: var(--muted);
+  margin-top: 5px; font-size: 12px; color: var(--muted);
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
 }
 .wf-result { color: var(--muted); }
 .wf-tasks {
-  font-size: 10.5px; font-weight: 700; color: var(--muted); white-space: nowrap;
+  font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap;
   padding: 2px 7px; border-radius: 999px; background: var(--wf-s3);
 }
 .wf-entry-go { justify-self: center; color: var(--muted); width: 20px; height: 20px; }
@@ -205,10 +209,10 @@ export const CSS = `
 
 /* Pills + separator dot — shared by journal entries and turn meta. */
 .wf-pill {
-  font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
   background: var(--wf-s3); color: var(--muted);
 }
-.wf-pill.is-reco { background: var(--wf-accent-soft); color: var(--wf-link); }
+.wf-pill.is-reco { background: var(--wf-s3); color: var(--text); }
 .wf-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--wf-line2); flex: 0 0 auto; }
 
 /* ===== Layered workflow timeline ========================================== */
@@ -219,12 +223,11 @@ export const CSS = `
   min-height: 44px; padding: 7px 10px; border-radius: 9px; cursor: pointer;
   border: 0; background: transparent; color: var(--wf-link);
 }
-.wf-openchat:hover { background: var(--wf-s2); }
 .wf-openchat:active { transform: scale(0.97); }
 
 .wf-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wf-flow { width: 100%; max-width: 800px; margin-inline: auto; padding: 16px 16px 42px; }
-.wf-flow-label { font-size: 11px; font-weight: 700; color: var(--muted); }
+.wf-flow-label { font-size: 12px; font-weight: 700; color: var(--muted); }
 .wf-root-task { position: relative; padding: 0 0 18px 74px; }
 .wf-root-task::after {
   content: ""; position: absolute; left: 56px; top: 17px; bottom: -1px;
@@ -234,18 +237,17 @@ export const CSS = `
 .wf-root-node {
   position: absolute; left: 48px; top: 1px; z-index: 2; width: 20px; height: 20px;
   border-radius: 50%; background: var(--accent); border: 4px solid var(--bg);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 .wf-root-body {
   min-width: 0; max-width: 630px; padding: 11px 13px 8px; border-radius: 14px;
-  background: var(--wf-accent-soft);
+  background: var(--surface);
 }
 .wf-chat-title {
   max-width: 68ch; margin: 3px 0 0; font-size: 18px; font-weight: 700;
   letter-spacing: -0.02em; line-height: 1.28; text-wrap: balance; color: var(--text);
 }
 .wf-chat-meta {
-  margin-top: 8px; font-size: 11.5px; color: var(--muted);
+  margin-top: 8px; font-size: 12px; color: var(--muted);
   display: flex; gap: 7px; align-items: center; flex-wrap: wrap;
 }
 .wf-chat-meta .wf-sub-state { margin-left: 2px; }
@@ -273,7 +275,7 @@ export const CSS = `
 }
 .wf-time-overview-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .wf-time-overview-title { font-size: 13px; font-weight: 800; color: var(--text); }
-.wf-time-overview-count { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.wf-time-overview-count { font-size: 12px; font-weight: 700; color: var(--muted); }
 .wf-time-health {
   height: 7px; margin-top: 7px; display: flex; gap: 2px;
   overflow: hidden; border-radius: 999px; background: var(--wf-s3);
@@ -290,7 +292,7 @@ export const CSS = `
 .wf-time-facts > span {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px;
   color: var(--muted); background: transparent;
-  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .wf-time-facts > span i {
   width: 6px; height: 6px; border-radius: 50%; background: var(--muted);
@@ -303,10 +305,9 @@ export const CSS = `
   min-height: 28px; margin-left: auto; padding: 4px 8px;
   appearance: none; border: 0; border-radius: 8px;
   background: var(--wf-s2); color: var(--wf-link);
-  font: inherit; font-size: 10.5px; font-weight: 750; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 750; cursor: pointer;
 }
-.wf-cohort-toggle:hover { background: var(--wf-s3); }
-.wf-time-retention { margin-top: 8px; color: var(--muted); font-size: 10px; line-height: 1.35; }
+.wf-time-retention { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .wf-time-scroll {
   width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain;
   touch-action: pan-x pan-y; scrollbar-gutter: stable;
@@ -402,16 +403,15 @@ export const CSS = `
   color: var(--text); cursor: pointer; border-radius: 12px;
   background: color-mix(in srgb, var(--surface) 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent), 0 2px 6px rgba(0, 0, 0, .12);
   -webkit-backdrop-filter: blur(4px) saturate(1.1);
   backdrop-filter: blur(4px) saturate(1.1);
-  transition: background .15s ease, border-color .15s ease, transform .12s ease, box-shadow .12s ease;
+  transition: background .15s ease, border-color .15s ease, transform .12s ease;
 }
-.wf-time-launch:hover {
-  transform: translateY(-1px); background: color-mix(in srgb, var(--surface) 82%, transparent);
+.wf-time-launch:active { transform: translateY(1px); }
+.wf-time-launch.is-selected {
+  background: var(--sel-fill, var(--surface-2)); border-color: color-mix(in srgb, var(--text) 40%, var(--border));
 }
-.wf-time-launch:active { transform: translateY(1px); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), 0 1px 3px rgba(0, 0, 0, .14); }
-.wf-time-launch.is-selected { background: color-mix(in srgb, var(--surface) 88%, transparent); border-color: var(--accent); }
+.wf-time-launch.is-selected .wf-time-agent-task { font-weight: 750; }
 .wf-time-launch.is-static { cursor: default; }
 .wf-cohort-launch {
   position: relative; width: 142px; min-height: 68px; display: flex; align-items: center;
@@ -421,7 +421,6 @@ export const CSS = `
   border: 1px solid var(--wf-line2); font: inherit;
   transition: background .15s ease, transform .12s ease;
 }
-.wf-cohort-launch:hover { background: var(--surface); transform: translateY(-1px); }
 .wf-cohort-launch:active { transform: translateY(1px); }
 .wf-cohort-junction {
   position: absolute; left: -31px; top: 50%; width: 31px; height: 31px;
@@ -470,7 +469,7 @@ export const CSS = `
 .wf-time-terminal-label.failed { color: var(--text); background: color-mix(in srgb, var(--danger, #c0392b) 15%, transparent); border: 1px solid color-mix(in srgb, var(--danger, #c0392b) 36%, transparent); }
 .wf-time-terminal-label.stopped, .wf-time-terminal-label.unknown { background: var(--wf-s3); }
 .wf-sub-state {
-  flex: 0 0 auto; font-size: 10.5px; font-weight: 650;
+  flex: 0 0 auto; font-size: 12px; font-weight: 650;
   padding: 3px 8px; border-radius: 999px; display: inline-flex; gap: 4px; align-items: center;
   background: var(--wf-s3); color: var(--muted);
 }
@@ -482,7 +481,7 @@ export const CSS = `
 .wf-sub-state.unknown { background: var(--wf-s3); color: var(--muted); }
 .wf-prompt-loading { color: var(--muted); font-size: 12px; }
 .wf-history-note {
-  margin: 0 0 12px; color: var(--muted); font-size: 11.5px; line-height: 1.4;
+  margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.4;
 }
 
 /* Prompt detail is deliberately outside the timeline flow, so opening it never
@@ -518,15 +517,15 @@ export const CSS = `
   color: var(--muted); font: inherit; font-size: 22px; cursor: pointer;
 }
 .wf-inspector-close svg { display: block; }
-.wf-inspector-close:hover { background: var(--wf-s2); color: var(--text); }
 .wf-inspector-scroll {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
 }
+.wf-inspector-scroll::-webkit-scrollbar { display: none; }
 .wf-inspector-task { margin: 0; font-size: 14px; font-weight: 650; line-height: 1.45; }
 .wf-inspector-facts { margin: 16px 0 0; display: flex; flex-direction: column; gap: 8px; }
 .wf-inspector-facts > div { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px; align-items: center; }
-.wf-inspector-facts dt { color: var(--muted); font-size: 11.5px; }
+.wf-inspector-facts dt { color: var(--muted); font-size: 12px; }
 .wf-inspector-facts dd { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .wf-inspector-section { margin-top: 22px; }
 .wf-inspector-section h3 { margin: 0 0 8px; font-size: 12px; }
@@ -554,7 +553,7 @@ export const CSS = `
 .wf-empty-mark {
   width: 62px; height: 62px; margin-bottom: 6px; border-radius: 18px; display: flex;
   align-items: center; justify-content: center; font-size: 28px;
-  background: var(--wf-accent-soft);
+  background: var(--surface-2, var(--surface)); color: var(--text);
 }
 .wf-empty-title { font-size: 17px; font-weight: 700; color: var(--text); }
 .wf-empty-text { margin: 0; font-size: 14px; line-height: 1.6; }
@@ -582,7 +581,7 @@ export const CSS = `
   position: absolute; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 40;
   display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-  font-size: 11px; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 /* /mobius-ui:SyncPill */
 
@@ -611,6 +610,21 @@ export const CSS = `
    the responsive ownership seam that keeps Refresh pinned in the header row. */
 @media (min-width: 900px) {
   .wf-header { width: min(100%, 760px); margin-inline: auto; }
+}
+
+/* Hover only where a pointer can hover, so touch taps never leave a stuck state. */
+@media (hover: hover) {
+  .wf-back-text:hover { color: var(--text); text-decoration: underline; }
+  .wf-btn-primary:hover:not(:disabled) { background: var(--btn-fill-hover, color-mix(in srgb, var(--surface-2) 88%, var(--text))); }
+  .wf-btn-secondary:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
+  .wf-btn-icon:hover:not(:disabled) { color: var(--text); }
+  .wf-entry:hover { background: var(--wf-s2); }
+  .wf-openchat:hover { background: var(--wf-s2); }
+  .wf-cohort-toggle:hover { background: var(--wf-s3); }
+  .wf-time-launch:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--surface) 82%, transparent); }
+  .wf-time-launch.is-selected:hover { background: var(--sel-fill, var(--surface-2)); }
+  .wf-cohort-launch:hover { background: var(--surface); transform: translateY(-1px); }
+  .wf-inspector-close:hover { background: var(--wf-s2); color: var(--text); }
 }
 
 `

@@ -83,7 +83,6 @@ export function Home({
           <span className="wf-mark" style={{ display: 'none' }} aria-hidden="true">W</span>
           <div className="wf-heading">
             <h1 className="wf-title">Workflows</h1>
-            <span className="wf-subtitle">What your agents did</span>
           </div>
         </div>
         <div className="wf-header-actions">
