@@ -6,7 +6,7 @@
 // execution logs stay out of the primary experience.
 
 import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react'
-import { ArrowLeft, ArrowUpRight, ChevronRight } from '@openai/apps-sdk-ui/components/Icon'
+import { ArrowLeft, ChevronRight } from '@openai/apps-sdk-ui/components/Icon'
 import { providerLabel, subStateMeta } from '../domain.js'
 import { Markdown } from './Markdown.jsx'
 import { Timeline, WorkflowStateIcon } from './Timeline.jsx'
@@ -62,7 +62,7 @@ function timelineRootState(timeline, turns, waitingForInput) {
   return rootState(turns)
 }
 
-export function ChatDetail({ storage, chatId, chatMeta, viewStates, onBack, onOpenChat }) {
+export function ChatDetail({ storage, chatId, chatMeta, viewStates, onBack, onPreviewChat, onOpenChat }) {
   const [detail, setDetail] = useState(undefined)
   const [rootPromptOpen, setRootPromptOpen] = useState(false)
   const scrollRef = useRef(null)
@@ -137,9 +137,8 @@ export function ChatDetail({ storage, chatId, chatMeta, viewStates, onBack, onOp
           Activity
         </button>
         <span className="wf-spacer" />
-        <button type="button" className="wf-openchat" onClick={() => onOpenChat(chatId)}>
-          Open chat
-          <ArrowUpRight width="1em" height="1em" aria-hidden="true" />
+        <button type="button" className="wf-openchat" onClick={() => onPreviewChat(chatId)}>
+          View chat
         </button>
       </header>
 
