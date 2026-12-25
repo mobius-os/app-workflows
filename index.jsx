@@ -165,12 +165,12 @@ export default function App({ appId, token }) {
     if (!chatId) return
     try {
       if (window.parent && window.parent !== window) {
-        // The app document has an opaque origin and cannot name the shell's,
-        // so this one hop to the direct parent uses '*'; the shell accepts it
-        // only from this frame.
+        // Target the shell's address rather than '*'. Even when the frame's
+        // sandbox makes its own origin opaque, location.origin is still the
+        // shell's address; the shell also re-validates the sender.
         window.parent.postMessage(
           { type: 'moebius:open-chat', chatId: String(chatId), ...(preview ? { preview: true } : {}) },
-          '*',
+          window.location.origin,
         )
       }
     } catch (_) { /* noop */ }
